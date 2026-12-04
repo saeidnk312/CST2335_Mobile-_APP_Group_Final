@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'customer.dart';
 import 'customer_database.dart';
 
-/// Displays saved customers and allows new customers to be added.
+/// Displays saved customers and opens their forms.
 class CustomerListPage extends StatefulWidget {
   /// Creates the customer list page.
   const CustomerListPage({super.key});
@@ -53,24 +53,21 @@ class _CustomerListPageState extends State<CustomerListPage> {
     );
   }
 
-  /// Opens the form and saves the customer when submitted.
-  Future<void> addCustomer() async {
-    final customer = await showDialog<Customer>(
+  /// Opens an empty form or the selected customer's details.
+  Future<void> openCustomerForm({Customer? customer}) async {
+    final message = await showDialog<String>(
       context: context,
-      builder: (context) => const CustomerFormDialog(),
+      barrierDismissible: false,
+      builder: (context) => CustomerFormDialog(
+        database: database,
+        customer: customer,
+      ),
     );
 
-    if (customer == null || !mounted) return;
+    if (message == null || !mounted) return;
 
-    try {
-      await database.addCustomer(customer);
-      if (!mounted) return;
-      showMessage('Customer added.');
-      await loadCustomers();
-    } catch (error) {
-      if (!mounted) return;
-      showMessage('Could not save the customer.');
-    }
+    showMessage(message);
+    await loadCustomers();
   }
 
   @override
@@ -96,11 +93,13 @@ class _CustomerListPageState extends State<CustomerListPage> {
             leading: const Icon(Icons.person),
             title: Text(customer.fullName),
             subtitle: Text(customer.address),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => openCustomerForm(customer: customer),
           );
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: addCustomer,
+        onPressed: () => openCustomerForm(),
         icon: const Icon(Icons.add),
         label: const Text('Add customer'),
       ),
@@ -108,16 +107,26 @@ class _CustomerListPageState extends State<CustomerListPage> {
   }
 }
 
-/// Collects the information required to create a customer.
+/// Provides a form for adding, updating, or deleting a customer.
 class CustomerFormDialog extends StatefulWidget {
-  /// Creates an empty customer form.
-  const CustomerFormDialog({super.key});
+  /// Provides access to customer database operations.
+  final CustomerDatabase database;
+
+  /// The customer being edited, or null when adding a customer.
+  final Customer? customer;
+
+  /// Creates a customer form.
+  const CustomerFormDialog({
+    super.key,
+    required this.database,
+    this.customer,
+  });
 
   @override
   State<CustomerFormDialog> createState() => _CustomerFormDialogState();
 }
 
-/// Validates customer information before returning it to the list page.
+/// Validates the form and saves customer changes.
 class _CustomerFormDialogState extends State<CustomerFormDialog> {
   /// Identifies the form used for validation.
   final formKey = GlobalKey<FormState>();
@@ -133,6 +142,26 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
 
   /// Holds the birthday in YYYY-MM-DD format.
   final birthdayController = TextEditingController();
+
+  /// Prevents repeated actions during a database operation.
+  bool busy = false;
+
+  /// Contains an error message when an operation fails.
+  String? errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final customer = widget.customer;
+    if (customer != null) {
+      firstNameController.text = customer.firstName;
+      lastNameController.text = customer.lastName;
+      addressController.text = customer.address;
+      birthdayController.text =
+          customer.birthday.toIso8601String().substring(0, 10);
+    }
+  }
 
   /// Requires a non-empty value.
   String? validateRequired(String? value) {
@@ -161,18 +190,96 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
     return null;
   }
 
-  /// Returns the validated customer to the calling page.
-  void submit() {
-    if (!formKey.currentState!.validate()) return;
+  /// Saves a new customer or updates the selected customer.
+  Future<void> saveCustomer() async {
+    if (busy || !formKey.currentState!.validate()) return;
 
-    Navigator.of(context).pop(
-      Customer(
-        firstName: firstNameController.text.trim(),
-        lastName: lastNameController.text.trim(),
-        address: addressController.text.trim(),
-        birthday: DateTime.parse(birthdayController.text.trim()),
+    setState(() {
+      busy = true;
+      errorMessage = null;
+    });
+
+    final customer = Customer(
+      id: widget.customer?.id,
+      firstName: firstNameController.text.trim(),
+      lastName: lastNameController.text.trim(),
+      address: addressController.text.trim(),
+      birthday: DateTime.parse(birthdayController.text.trim()),
+    );
+
+    try {
+      final String message;
+
+      if (widget.customer == null) {
+        await widget.database.addCustomer(customer);
+        message = 'Customer added.';
+      } else {
+        final count = await widget.database.updateCustomer(
+          widget.customer!.id!,
+          customer,
+        );
+        if (count != 1) {
+          throw StateError('Customer was not found.');
+        }
+        message = 'Customer updated.';
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pop(message);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        errorMessage = 'Could not save the customer. Please try again.';
+      });
+    }
+  }
+
+  /// Requests confirmation and deletes the selected customer.
+  Future<void> deleteCustomer() async {
+    final customer = widget.customer;
+    if (busy || customer == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete customer?'),
+        content: Text('Delete ${customer.fullName}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      busy = true;
+      errorMessage = null;
+    });
+
+    try {
+      final count = await widget.database.deleteCustomer(customer.id!);
+      if (count != 1) {
+        throw StateError('Customer was not found.');
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pop('Customer deleted.');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        errorMessage = 'Could not delete the customer. Please try again.';
+      });
+    }
   }
 
   @override
@@ -186,54 +293,81 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Add customer'),
-      content: SizedBox(
-        width: 400,
-        child: SingleChildScrollView(
-          child: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: firstNameController,
-                  decoration: const InputDecoration(labelText: 'First name'),
-                  validator: validateRequired,
-                ),
-                TextFormField(
-                  controller: lastNameController,
-                  decoration: const InputDecoration(labelText: 'Last name'),
-                  validator: validateRequired,
-                ),
-                TextFormField(
-                  controller: addressController,
-                  decoration: const InputDecoration(labelText: 'Address'),
-                  validator: validateRequired,
-                ),
-                TextFormField(
-                  controller: birthdayController,
-                  decoration: const InputDecoration(
-                    labelText: 'Birthday',
-                    hintText: 'YYYY-MM-DD',
+    return PopScope(
+      canPop: !busy,
+      child: AlertDialog(
+        title: Text(
+          widget.customer == null ? 'Add customer' : 'Customer details',
+        ),
+        content: SizedBox(
+          width: 400,
+          child: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: firstNameController,
+                    enabled: !busy,
+                    decoration: const InputDecoration(labelText: 'First name'),
+                    validator: validateRequired,
                   ),
-                  validator: validateBirthday,
-                ),
-              ],
+                  TextFormField(
+                    controller: lastNameController,
+                    enabled: !busy,
+                    decoration: const InputDecoration(labelText: 'Last name'),
+                    validator: validateRequired,
+                  ),
+                  TextFormField(
+                    controller: addressController,
+                    enabled: !busy,
+                    decoration: const InputDecoration(labelText: 'Address'),
+                    validator: validateRequired,
+                  ),
+                  TextFormField(
+                    controller: birthdayController,
+                    enabled: !busy,
+                    decoration: const InputDecoration(
+                      labelText: 'Birthday',
+                      hintText: 'YYYY-MM-DD',
+                    ),
+                    validator: validateBirthday,
+                  ),
+                  if (busy) ...[
+                    const SizedBox(height: 16),
+                    const LinearProgressIndicator(),
+                  ],
+                  if (errorMessage != null) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      errorMessage!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: busy ? null : () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          if (widget.customer != null)
+            TextButton(
+              onPressed: busy ? null : deleteCustomer,
+              child: const Text('Delete'),
+            ),
+          FilledButton(
+            onPressed: busy ? null : saveCustomer,
+            child: Text(widget.customer == null ? 'Save' : 'Update'),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: submit,
-          child: const Text('Save'),
-        ),
-      ],
     );
   }
 }
