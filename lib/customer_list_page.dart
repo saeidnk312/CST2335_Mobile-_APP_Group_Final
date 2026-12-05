@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:encrypted_shared_preferences/encrypted_shared_preferences.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_easy_translate/flutter_easy_translate.dart';
 
 import 'customer.dart';
 import 'customer_database.dart';
@@ -60,35 +61,19 @@ class CustomerPreferences {
   }
 }
 
-/// Shows instructions for the customer list and customer forms.
+/// Shows translated instructions for the customer list and customer forms.
 Future<void> showCustomerInstructions(BuildContext context) async {
   await showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: const Text('Customer instructions'),
-      content: const SingleChildScrollView(
-        child: Text(
-          'Add customer: Open a form to create a new customer. '
-              'After creating a customer, you can choose Start blank or '
-              'Copy previous when adding the next customer.\n\n'
-              'Copy previous: Fill a new form with the last created customer '
-              'details. Saving creates a separate customer.\n\n'
-              'Required fields: Enter a first name, last name, address, and '
-              'birthday. Use YYYY-MM-DD for the birthday. Future dates '
-              'are not allowed.\n\n'
-              'View and edit: Select a customer from the list. Details appear '
-              'beside the list on wide screens and on a separate page on '
-              'narrow screens. Change the fields and press Update.\n\n'
-              'Delete: Select a customer, press Delete, and confirm.\n\n'
-              'Customers remain saved after closing the app. The last created '
-              'customer details are also saved in encrypted preferences '
-              'for copying after reopening the app.',
-        ),
+      title: Text(translate('customers.help_title')),
+      content: SingleChildScrollView(
+        child: Text(translate('customers.help_body')),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('Close'),
+          child: Text(translate('common.close')),
         ),
       ],
     ),
@@ -143,14 +128,14 @@ class _CustomerListPageState extends State<CustomerListPage> {
     } catch (error) {
       if (!mounted) return;
       setState(() => loading = false);
-      showMessage('Could not load customers.');
+      showMessage('customers.load_failed');
     }
   }
 
-  /// Displays a notification.
+  /// Translates a message key and displays a notification.
   void showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
+      SnackBar(content: Text(translate(message))),
     );
   }
 
@@ -174,7 +159,7 @@ class _CustomerListPageState extends State<CustomerListPage> {
         previousCustomer = await customerPreferences.loadCustomer();
       } catch (error) {
         if (!mounted) return;
-        showMessage('Could not load previous details. Opening a blank form.');
+        showMessage('customers.copy_load_failed');
       }
       if (!mounted) return;
 
@@ -183,18 +168,18 @@ class _CustomerListPageState extends State<CustomerListPage> {
         final copyPrevious = await showDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
-            title: const Text('Add customer'),
-            content: const Text(
-              'Copy the last created customer details or start with a blank form?',
+            title: Text(translate('customers.add')),
+            content: Text(
+              translate('customers.copy_prompt'),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: const Text('Start blank'),
+                child: Text(translate('customers.start_blank')),
               ),
               FilledButton(
                 onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text('Copy previous'),
+                child: Text(translate('customers.copy_previous')),
               ),
             ],
           ),
@@ -219,11 +204,11 @@ class _CustomerListPageState extends State<CustomerListPage> {
         builder: (pageContext) => Scaffold(
           appBar: AppBar(
             title: Text(
-              customer == null ? 'Add customer' : 'Customer details',
+              customer == null ? translate('customers.add') : translate('customers.details'),
             ),
             actions: [
               IconButton(
-                tooltip: 'Help',
+                tooltip: translate('common.help'),
                 onPressed: () => showCustomerInstructions(pageContext),
                 icon: const Icon(Icons.help_outline),
               ),
@@ -252,7 +237,7 @@ class _CustomerListPageState extends State<CustomerListPage> {
     }
 
     if (customers.isEmpty) {
-      return const Center(child: Text('No customers yet.'));
+      return Center(child: Text(translate('customers.empty')));
     }
 
     return ListView.builder(
@@ -289,10 +274,10 @@ class _CustomerListPageState extends State<CustomerListPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Customers'),
+        title: Text(translate('home.customers')),
         actions: [
           IconButton(
-            tooltip: 'Help',
+            tooltip: translate('common.help'),
             onPressed: () => showCustomerInstructions(context),
             icon: const Icon(Icons.help_outline),
           ),
@@ -317,8 +302,8 @@ class _CustomerListPageState extends State<CustomerListPage> {
               Expanded(
                 flex: 3,
                 child: selectedCustomer == null
-                    ? const Center(
-                  child: Text('Select a customer to view details.'),
+                    ? Center(
+                  child: Text(translate('customers.select')),
                 )
                     : CustomerEditor(
                   key: ValueKey(selectedCustomer!.id),
@@ -334,7 +319,7 @@ class _CustomerListPageState extends State<CustomerListPage> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: openingCustomerForm ? null : startNewCustomer,
         icon: const Icon(Icons.add),
-        label: const Text('Add customer'),
+        label: Text(translate('customers.add')),
       ),
     );
   }
@@ -351,7 +336,7 @@ class CustomerEditor extends StatefulWidget {
   /// Supplies copied fields for a new customer without enabling update mode.
   final Customer? initialCustomer;
 
-  /// Reports a successful save or deletion.
+  /// Reports the translation key for a successful save or deletion.
   final ValueChanged<String> onSaved;
 
   /// Creates a customer editor.
@@ -390,7 +375,7 @@ class _CustomerEditorState extends State<CustomerEditor> {
   /// Prevents repeated actions during a database operation.
   bool busy = false;
 
-  /// Contains an error message when an operation fails.
+  /// Contains the translation key for an operation error.
   String? errorMessage;
 
   @override
@@ -410,7 +395,7 @@ class _CustomerEditorState extends State<CustomerEditor> {
   /// Requires a non-empty value.
   String? validateRequired(String? value) {
     if (value == null || value.trim().isEmpty) {
-      return 'This field is required.';
+      return translate('customers.required');
     }
     return null;
   }
@@ -419,17 +404,17 @@ class _CustomerEditorState extends State<CustomerEditor> {
   String? validateBirthday(String? value) {
     final text = value?.trim() ?? '';
     if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(text)) {
-      return 'Use YYYY-MM-DD.';
+      return translate('customers.date_format_error');
     }
 
     final date = DateTime.tryParse(text);
     if (date == null ||
         date.toIso8601String().substring(0, 10) != text) {
-      return 'Enter a valid date.';
+      return translate('customers.invalid_date');
     }
 
     if (date.isAfter(DateTime.now())) {
-      return 'Birthday cannot be in the future.';
+      return translate('customers.future_birthday');
     }
     return null;
   }
@@ -468,18 +453,18 @@ class _CustomerEditorState extends State<CustomerEditor> {
       if (!mounted) return;
       setState(() {
         busy = false;
-        errorMessage = 'Could not save the customer. Please try again.';
+        errorMessage = 'customers.save_failed';
       });
       return;
     }
 
-    String message = 'Customer updated.';
+    String message = 'customers.updated';
     if (widget.customer == null) {
-      message = 'Customer added.';
+      message = 'customers.added';
       try {
         await customerPreferences.saveCustomer(customer);
       } catch (error) {
-        message = 'Customer added, but details could not be saved for copying.';
+        message = 'customers.added_copy_failed';
       }
     }
 
@@ -495,16 +480,21 @@ class _CustomerEditorState extends State<CustomerEditor> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete customer?'),
-        content: Text('Delete ${customer.fullName}?'),
+        title: Text(translate('customers.delete_title')),
+        content: Text(
+          translate(
+            'customers.delete_prompt',
+            args: {'name': customer.fullName},
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(translate('common.cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete'),
+            child: Text(translate('common.delete')),
           ),
         ],
       ),
@@ -524,12 +514,12 @@ class _CustomerEditorState extends State<CustomerEditor> {
       }
 
       if (!mounted) return;
-      widget.onSaved('Customer deleted.');
+      widget.onSaved('customers.deleted');
     } catch (error) {
       if (!mounted) return;
       setState(() {
         busy = false;
-        errorMessage = 'Could not delete the customer. Please try again.';
+        errorMessage = 'customers.delete_failed';
       });
     }
   }
@@ -559,7 +549,7 @@ class _CustomerEditorState extends State<CustomerEditor> {
                 children: [
                   Text(
                     widget.customer == null
-                        ? 'New customer'
+                        ? translate('customers.new')
                         : widget.customer!.fullName,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
@@ -567,9 +557,9 @@ class _CustomerEditorState extends State<CustomerEditor> {
                   TextFormField(
                     controller: firstNameController,
                     enabled: !busy,
-                    decoration: const InputDecoration(
-                      labelText: 'First name',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: translate('customers.first_name'),
+                      border: const OutlineInputBorder(),
                     ),
                     validator: validateRequired,
                   ),
@@ -577,9 +567,9 @@ class _CustomerEditorState extends State<CustomerEditor> {
                   TextFormField(
                     controller: lastNameController,
                     enabled: !busy,
-                    decoration: const InputDecoration(
-                      labelText: 'Last name',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: translate('customers.last_name'),
+                      border: const OutlineInputBorder(),
                     ),
                     validator: validateRequired,
                   ),
@@ -587,9 +577,9 @@ class _CustomerEditorState extends State<CustomerEditor> {
                   TextFormField(
                     controller: addressController,
                     enabled: !busy,
-                    decoration: const InputDecoration(
-                      labelText: 'Address',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: translate('customers.address'),
+                      border: const OutlineInputBorder(),
                     ),
                     validator: validateRequired,
                   ),
@@ -597,10 +587,10 @@ class _CustomerEditorState extends State<CustomerEditor> {
                   TextFormField(
                     controller: birthdayController,
                     enabled: !busy,
-                    decoration: const InputDecoration(
-                      labelText: 'Birthday',
-                      hintText: 'YYYY-MM-DD',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: translate('customers.birthday'),
+                      hintText: translate('customers.date_hint'),
+                      border: const OutlineInputBorder(),
                     ),
                     validator: validateBirthday,
                   ),
@@ -612,13 +602,13 @@ class _CustomerEditorState extends State<CustomerEditor> {
                       FilledButton(
                         onPressed: busy ? null : saveCustomer,
                         child: Text(
-                          widget.customer == null ? 'Save' : 'Update',
+                          widget.customer == null ? translate('common.save') : translate('common.update'),
                         ),
                       ),
                       if (widget.customer != null)
                         OutlinedButton(
                           onPressed: busy ? null : deleteCustomer,
-                          child: const Text('Delete'),
+                          child: Text(translate('common.delete')),
                         ),
                     ],
                   ),
@@ -629,7 +619,7 @@ class _CustomerEditorState extends State<CustomerEditor> {
                   if (errorMessage != null) ...[
                     const SizedBox(height: 16),
                     Text(
-                      errorMessage!,
+                      translate(errorMessage!),
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.error,
                       ),

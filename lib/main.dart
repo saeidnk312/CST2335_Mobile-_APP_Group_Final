@@ -1,40 +1,90 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_easy_translate/flutter_easy_translate.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'customer_list_page.dart';
 
-/// Starts the airline application.
-void main() {
-  runApp(const MyApp());
+/// Loads the translations and starts the airline application.
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final delegate = await createAppLocalization();
+  runApp(LocalizedApp(delegate, const MyApp()));
 }
 
-/// Configures the application's theme and home page.
+/// Creates the same English and French setup for the app and its tests.
+Future<LocalizationDelegate> createAppLocalization() {
+  return LocalizationDelegate.create(
+    fallbackLocale: 'en',
+    supportedLocales: ['en', 'fr'],
+    basePath: 'assets/i18n/',
+  );
+}
+
+/// Configures the application's languages, theme, and home page.
 class MyApp extends StatelessWidget {
   /// Creates the airline application.
   const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Airline Management',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-        useMaterial3: true,
+    final delegate = LocalizedApp.of(context).delegate;
+
+    return LocalizationProvider(
+      state: LocalizationProvider.of(context).state,
+      child: MaterialApp(
+        onGenerateTitle: (context) => translate('app.title'),
+        debugShowCheckedModeBanner: false,
+        localizationsDelegates: [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          delegate,
+        ],
+        supportedLocales: delegate.supportedLocales,
+        locale: delegate.currentLocale,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+          useMaterial3: true,
+        ),
+        home: const HomePage(),
       ),
-      home: const HomePage(),
     );
   }
 }
 
-/// Provides access to the four project sections.
+/// Provides language selection and access to the four project sections.
 class HomePage extends StatelessWidget {
   /// Creates the application's home page.
   const HomePage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final languageCode = Localizations.localeOf(context).languageCode;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Airline Management')),
+      appBar: AppBar(
+        title: Text(translate('app.title')),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: translate('language.choose'),
+            initialValue: languageCode,
+            icon: const Icon(Icons.language),
+            onSelected: (language) async {
+              await changeLocale(context, language);
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem<String>(
+                value: 'en',
+                child: Text(translate('language.english')),
+              ),
+              PopupMenuItem<String>(
+                value: 'fr',
+                child: Text(translate('language.french')),
+              ),
+            ],
+          ),
+        ],
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -53,25 +103,25 @@ class HomePage extends StatelessWidget {
                     );
                   },
                   icon: const Icon(Icons.people),
-                  label: const Text('Customers'),
+                  label: Text(translate('home.customers')),
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: null,
                   icon: const Icon(Icons.airplanemode_active),
-                  label: const Text('Airplanes'),
+                  label: Text(translate('home.airplanes')),
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: null,
                   icon: const Icon(Icons.flight_takeoff),
-                  label: const Text('Flights'),
+                  label: Text(translate('home.flights')),
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: null,
                   icon: const Icon(Icons.book_online),
-                  label: const Text('Reservations'),
+                  label: Text(translate('home.reservations')),
                 ),
               ],
             ),

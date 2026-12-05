@@ -1,0 +1,55 @@
+{
+  "app": {
+    "title": "Airline Management"
+  },
+  "language": {
+    "choose": "Language",
+    "english": "English",
+    "french": "Français"
+  },
+  "home": {
+    "customers": "Customers",
+    "airplanes": "Airplanes",
+    "flights": "Flights",
+    "reservations": "Reservations"
+  },
+  "common": {
+    "help": "Help",
+    "close": "Close",
+    "cancel": "Cancel",
+    "save": "Save",
+    "update": "Update",
+    "delete": "Delete"
+  },
+  "customers": {
+    "add": "Add customer",
+    "details": "Customer details",
+    "new": "New customer",
+    "empty": "No customers yet.",
+    "select": "Select a customer to view details.",
+    "first_name": "First name",
+    "last_name": "Last name",
+    "address": "Address",
+    "birthday": "Birthday",
+    "date_hint": "YYYY-MM-DD",
+    "required": "This field is required.",
+    "date_format_error": "Use YYYY-MM-DD.",
+    "invalid_date": "Enter a valid date.",
+    "future_birthday": "Birthday cannot be in the future.",
+    "copy_prompt": "Copy the last created customer details or start with a blank form?",
+    "start_blank": "Start blank",
+    "copy_previous": "Copy previous",
+    "delete_title": "Delete customer?",
+    "delete_prompt": "Delete {{name}}?",
+    "load_failed": "Could not load customers.",
+    "copy_load_failed": "Could not load previous details. Opening a blank form.",
+    "save_failed": "Could not save the customer. Please try again.",
+    "added": "Customer added.",
+    "updated": "Customer updated.",
+    "deleted": "Customer deleted.",
+    "added_copy_failed": "Customer added, but details could not be saved for copying.",
+    "delete_failed": "Could not delete the customer. Please try again.",
+    "help_title": "Customer instructions",
+    "help_body": "Add customer: Open a form to create a new customer. After creating a customer, you can choose Start blank or Copy previous when adding the next customer.\n\nCopy previous: Fill a new form with the last created customer details. Saving creates a separate customer.\n\nRequired fields: Enter a first name, last name, address, and birthday. Use YYYY-MM-DD for the birthday. Future dates are not allowed.\n\nView and edit: Select a customer from the list. Details appear beside the list on wide screens and on a separate page on narrow screens. Change the fields and press Update.\n\nDelete: Select a customer, press Delete, and confirm.\n\nCustomers remain saved after closing the app. The last created customer details are also saved for copying after reopening the app."
+  }
+}
