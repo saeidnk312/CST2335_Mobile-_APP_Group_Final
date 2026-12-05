@@ -60,6 +60,41 @@ class CustomerPreferences {
   }
 }
 
+/// Shows instructions for the customer list and customer forms.
+Future<void> showCustomerInstructions(BuildContext context) async {
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Customer instructions'),
+      content: const SingleChildScrollView(
+        child: Text(
+          'Add customer: Open a form to create a new customer. '
+              'After creating a customer, you can choose Start blank or '
+              'Copy previous when adding the next customer.\n\n'
+              'Copy previous: Fill a new form with the last created customer '
+              'details. Saving creates a separate customer.\n\n'
+              'Required fields: Enter a first name, last name, address, and '
+              'birthday. Use YYYY-MM-DD for the birthday. Future dates '
+              'are not allowed.\n\n'
+              'View and edit: Select a customer from the list. Details appear '
+              'beside the list on wide screens and on a separate page on '
+              'narrow screens. Change the fields and press Update.\n\n'
+              'Delete: Select a customer, press Delete, and confirm.\n\n'
+              'Customers remain saved after closing the app. The last created '
+              'customer details are also saved in encrypted preferences '
+              'for copying after reopening the app.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Displays customers with a layout that adapts to the screen width.
 class CustomerListPage extends StatefulWidget {
   /// Creates the customer list page.
@@ -186,6 +221,13 @@ class _CustomerListPageState extends State<CustomerListPage> {
             title: Text(
               customer == null ? 'Add customer' : 'Customer details',
             ),
+            actions: [
+              IconButton(
+                tooltip: 'Help',
+                onPressed: () => showCustomerInstructions(pageContext),
+                icon: const Icon(Icons.help_outline),
+              ),
+            ],
           ),
           body: CustomerEditor(
             database: database,
@@ -246,7 +288,16 @@ class _CustomerListPageState extends State<CustomerListPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Customers')),
+      appBar: AppBar(
+        title: const Text('Customers'),
+        actions: [
+          IconButton(
+            tooltip: 'Help',
+            onPressed: () => showCustomerInstructions(context),
+            icon: const Icon(Icons.help_outline),
+          ),
+        ],
+      ),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final wideScreen = constraints.maxWidth >= 700;
