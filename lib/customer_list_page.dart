@@ -1,7 +1,64 @@
+import 'dart:convert';
+
+import 'package:encrypted_shared_preferences/encrypted_shared_preferences.dart';
 import 'package:flutter/material.dart';
 
 import 'customer.dart';
 import 'customer_database.dart';
+
+/// Stores the fields of the last successfully created customer.
+class CustomerPreferences {
+  /// Stores all customer fields together without a database ID.
+  static const String storageKey = 'customers.last_created.v1';
+
+  /// Encrypts values before storing them in preferences.
+  final EncryptedSharedPreferences preferences = EncryptedSharedPreferences();
+
+  /// Saves the last created customer's fields for a future new form.
+  Future<void> saveCustomer(Customer customer) async {
+    final saved = await preferences.setString(
+      storageKey,
+      jsonEncode({
+        'firstName': customer.firstName,
+        'lastName': customer.lastName,
+        'address': customer.address,
+        'birthday': customer.birthday.toIso8601String().substring(0, 10),
+      }),
+    );
+    if (!saved) {
+      throw StateError('Could not save customer preferences.');
+    }
+  }
+
+  /// Loads copied fields without an ID so they cannot update an old row.
+  Future<Customer?> loadCustomer() async {
+    final saved = await preferences.getString(storageKey);
+    if (saved.isEmpty) return null;
+
+    final data = jsonDecode(saved);
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Invalid saved customer.');
+    }
+    for (final field in ['firstName', 'lastName', 'address', 'birthday']) {
+      if (data[field] is! String || (data[field] as String).trim().isEmpty) {
+        throw const FormatException('Invalid saved customer fields.');
+      }
+    }
+    final birthdayText = data['birthday'] as String;
+    final birthday = DateTime.tryParse(birthdayText);
+    if (birthday == null ||
+        birthday.toIso8601String().substring(0, 10) != birthdayText ||
+        birthday.isAfter(DateTime.now())) {
+      throw const FormatException('Invalid saved birthday.');
+    }
+    return Customer(
+      firstName: data['firstName'] as String,
+      lastName: data['lastName'] as String,
+      address: data['address'] as String,
+      birthday: birthday,
+    );
+  }
+}
 
 /// Displays customers with a layout that adapts to the screen width.
 class CustomerListPage extends StatefulWidget {
@@ -16,6 +73,12 @@ class CustomerListPage extends StatefulWidget {
 class _CustomerListPageState extends State<CustomerListPage> {
   /// Provides access to saved customers.
   final CustomerDatabase database = CustomerDatabase();
+
+  /// Reads the last created customer's saved form values.
+  final CustomerPreferences customerPreferences = CustomerPreferences();
+
+  /// Prevents repeated taps while preparing a new form.
+  bool openingCustomerForm = false;
 
   /// Contains the customers displayed in the list.
   List<Customer> customers = [];
@@ -65,8 +128,57 @@ class _CustomerListPageState extends State<CustomerListPage> {
     await loadCustomers();
   }
 
+  /// Offers an empty form or fields copied from the last created customer.
+  Future<void> startNewCustomer() async {
+    if (openingCustomerForm) return;
+    setState(() => openingCustomerForm = true);
+
+    try {
+      Customer? previousCustomer;
+      try {
+        previousCustomer = await customerPreferences.loadCustomer();
+      } catch (error) {
+        if (!mounted) return;
+        showMessage('Could not load previous details. Opening a blank form.');
+      }
+      if (!mounted) return;
+
+      Customer? initialCustomer;
+      if (previousCustomer != null) {
+        final copyPrevious = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Add customer'),
+            content: const Text(
+              'Copy the last created customer details or start with a blank form?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Start blank'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Copy previous'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || copyPrevious == null) return;
+        if (copyPrevious) initialCustomer = previousCustomer;
+      }
+
+      await openCustomerPage(initialCustomer: initialCustomer);
+    } finally {
+      if (mounted) setState(() => openingCustomerForm = false);
+    }
+  }
+
   /// Opens a full-screen form for adding or editing a customer.
-  Future<void> openCustomerPage({Customer? customer}) async {
+  Future<void> openCustomerPage({
+    Customer? customer,
+    Customer? initialCustomer,
+  }) async {
     final message = await Navigator.of(context).push<String>(
       MaterialPageRoute<String>(
         builder: (pageContext) => Scaffold(
@@ -78,6 +190,7 @@ class _CustomerListPageState extends State<CustomerListPage> {
           body: CustomerEditor(
             database: database,
             customer: customer,
+            initialCustomer: initialCustomer,
             onSaved: (message) {
               Navigator.of(pageContext).pop(message);
             },
@@ -168,7 +281,7 @@ class _CustomerListPageState extends State<CustomerListPage> {
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => openCustomerPage(),
+        onPressed: openingCustomerForm ? null : startNewCustomer,
         icon: const Icon(Icons.add),
         label: const Text('Add customer'),
       ),
@@ -184,6 +297,9 @@ class CustomerEditor extends StatefulWidget {
   /// The customer being edited, or null for a new customer.
   final Customer? customer;
 
+  /// Supplies copied fields for a new customer without enabling update mode.
+  final Customer? initialCustomer;
+
   /// Reports a successful save or deletion.
   final ValueChanged<String> onSaved;
 
@@ -193,6 +309,7 @@ class CustomerEditor extends StatefulWidget {
     required this.database,
     required this.onSaved,
     this.customer,
+    this.initialCustomer,
   });
 
   @override
@@ -201,6 +318,9 @@ class CustomerEditor extends StatefulWidget {
 
 /// Validates customer information and performs database operations.
 class _CustomerEditorState extends State<CustomerEditor> {
+  /// Stores the fields after a successful new customer insert.
+  final CustomerPreferences customerPreferences = CustomerPreferences();
+
   /// Identifies the form used for validation.
   final formKey = GlobalKey<FormState>();
 
@@ -226,7 +346,7 @@ class _CustomerEditorState extends State<CustomerEditor> {
   void initState() {
     super.initState();
 
-    final customer = widget.customer;
+    final customer = widget.customer ?? widget.initialCustomer;
     if (customer != null) {
       firstNameController.text = customer.firstName;
       lastNameController.text = customer.lastName;
@@ -280,12 +400,10 @@ class _CustomerEditorState extends State<CustomerEditor> {
       birthday: DateTime.parse(birthdayController.text.trim()),
     );
 
+    // Finish the database operation before saving optional form preferences.
     try {
-      final String message;
-
       if (widget.customer == null) {
         await widget.database.addCustomer(customer);
-        message = 'Customer added.';
       } else {
         final count = await widget.database.updateCustomer(
           widget.customer!.id!,
@@ -294,18 +412,28 @@ class _CustomerEditorState extends State<CustomerEditor> {
         if (count != 1) {
           throw StateError('Customer was not found.');
         }
-        message = 'Customer updated.';
       }
-
-      if (!mounted) return;
-      widget.onSaved(message);
     } catch (error) {
       if (!mounted) return;
       setState(() {
         busy = false;
         errorMessage = 'Could not save the customer. Please try again.';
       });
+      return;
     }
+
+    String message = 'Customer updated.';
+    if (widget.customer == null) {
+      message = 'Customer added.';
+      try {
+        await customerPreferences.saveCustomer(customer);
+      } catch (error) {
+        message = 'Customer added, but details could not be saved for copying.';
+      }
+    }
+
+    if (!mounted) return;
+    widget.onSaved(message);
   }
 
   /// Requests confirmation before deleting the selected customer.
