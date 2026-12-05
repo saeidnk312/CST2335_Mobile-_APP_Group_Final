@@ -34,7 +34,7 @@ class ReservationDatabase extends _$ReservationDatabase {
       : super(driftDatabase(name: 'airline_reservations'));
 
   /// Uses a supplied connection to test storage without opening app data.
-  ReservationDatabase.forTesting(QueryExecutor executor) : super(executor);
+  ReservationDatabase.forTesting(super.executor);
 
   /// The current version of the reservation database structure.
   @override
