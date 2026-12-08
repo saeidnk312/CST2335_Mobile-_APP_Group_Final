@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_easy_translate/flutter_easy_translate.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'airplane_list_page.dart';
 import 'customer_list_page.dart';
+import 'flight_database.dart';
+import 'flight_list_page.dart';
+import 'reservation_flight_option.dart';
 import 'reservation_list_page.dart';
 
 /// Loads the translations and starts the airline application.
@@ -19,6 +23,28 @@ Future<LocalizationDelegate> createAppLocalization() {
     supportedLocales: ['en', 'fr'],
     basePath: 'assets/i18n/',
   );
+}
+
+/// Loads saved flights and converts them for the reservation screens.
+///
+/// Opens the flight database only long enough to read the flights.
+Future<List<ReservationFlightOption>> loadFlightOptions() async {
+  final database = FlightDatabase();
+  try {
+    final flights = await database.getAllFlights();
+    return [
+      for (final flight in flights)
+        ReservationFlightOption(
+          reference: flight.id.toString(),
+          departureCity: '${flight.flightNumber} ${flight.departureCity}',
+          destinationCity: flight.destinationCity,
+          departureTime: flight.departureTime,
+          arrivalTime: flight.arrivalTime,
+        ),
+    ];
+  } finally {
+    await database.close();
+  }
 }
 
 /// Configures the application's languages, theme, and home page.
@@ -108,22 +134,37 @@ class HomePage extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: null,
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (context) => const AirplaneListPage(),
+                      ),
+                    );
+                  },
                   icon: const Icon(Icons.airplanemode_active),
                   label: Text(translate('home.airplanes')),
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: null,
-                  icon: const Icon(Icons.flight_takeoff),
-                  label: Text(translate('home.flights')),
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (context) => const ReservationListPage(),
+                        builder: (context) => const FlightListPage(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.flight_takeoff),
+                  label: Text(translate('home.flights')),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () async {
+                    final flights = await loadFlightOptions();
+                    if (!context.mounted) return;
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (context) =>
+                            ReservationListPage(flights: flights),
                       ),
                     );
                   },
