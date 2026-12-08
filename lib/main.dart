@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'customer_list_page.dart';
 import 'reservation_list_page.dart';
+import 'airplane_list_page.dart';
 
 /// Loads the translations and starts the airline application.
 Future<void> main() async {
@@ -108,7 +109,13 @@ class HomePage extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: null,
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (context) => const AirplaneListPage(),
+                      ),
+                    );
+                  },
                   icon: const Icon(Icons.airplanemode_active),
                   label: Text(translate('home.airplanes')),
                 ),
