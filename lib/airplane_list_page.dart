@@ -210,6 +210,32 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
     openEditor(copyPrevious ? previous : null, wide);
   }
 
+  /// Displays instructions for using the airplane management page.
+  void showHelp(BuildContext helpContext) {
+    showDialog<void>(
+      context: helpContext,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Airplanes Help'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'Add: Tap Add Airplane, enter all four fields and tap Save.\n\n'
+            'Update: Select an airplane, edit its details and tap Update.\n\n'
+            'Delete: Select an airplane, tap Delete and confirm.\n\n'
+            'Copy: When adding an airplane, choose Copy previous details '
+            'to reuse the last saved entry, or Start blank.\n\n'
+            'On wider screens, the list and details appear side by side.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Opens the editor beside the list or on a separate page.
   void openEditor(Airplane? airplane, bool wide) {
     final isEditing = airplane?.id != null;
@@ -225,6 +251,13 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
         MaterialPageRoute<void>(
           builder: (pageContext) => Scaffold(
             appBar: AppBar(
+              actions: [
+                IconButton(
+                  tooltip: 'Help',
+                  icon: const Icon(Icons.help_outline),
+                  onPressed: () => showHelp(pageContext),
+                ),
+              ],
               title: Text(isEditing ? 'Airplane Details' : 'Add Airplane'),
             ),
             body: AirplaneEditor(
@@ -338,7 +371,16 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
         final wide = constraints.maxWidth >= 700;
 
         return Scaffold(
-          appBar: AppBar(title: const Text('Airplanes')),
+          appBar: AppBar(
+            actions: [
+              IconButton(
+                tooltip: 'Help',
+                icon: const Icon(Icons.help_outline),
+                onPressed: () => showHelp(context),
+              ),
+            ],
+            title: const Text('Airplanes'),
+          ),
           body: wide
               ? Row(
                   children: [
