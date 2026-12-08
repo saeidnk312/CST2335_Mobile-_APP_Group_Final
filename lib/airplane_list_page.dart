@@ -3,21 +3,23 @@ import 'package:flutter/material.dart';
 import 'airplane.dart';
 import 'airplane_database.dart';
 
-/// Displays the airplanes stored in the airline database.
+/// Displays and manages the list of airplanes.
 class AirplaneListPage extends StatefulWidget {
-  /// Creates the airplane list page.
   const AirplaneListPage({super.key});
 
   @override
   State<AirplaneListPage> createState() => _AirplaneListPageState();
 }
 
-/// Manages the airplane list and database operations.
 class _AirplaneListPageState extends State<AirplaneListPage> {
   final AirplaneDatabase database = AirplaneDatabase();
 
   List<Airplane> airplanes = [];
+  Airplane? selectedAirplane;
+
   bool loading = true;
+  bool adding = false;
+  int editorVersion = 0;
 
   @override
   void initState() {
@@ -25,15 +27,15 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
     loadAirplanes();
   }
 
-  /// Loads all saved airplanes from the database.
+  /// Retrieves all airplanes from persistent storage.
   Future<void> loadAirplanes() async {
     try {
-      final savedAirplanes = await database.getAllAirplanes();
+      final records = await database.getAllAirplanes();
 
       if (!mounted) return;
 
       setState(() {
-        airplanes = savedAirplanes;
+        airplanes = records;
         loading = false;
       });
     } catch (error) {
@@ -44,219 +46,231 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
     }
   }
 
-  /// Displays a Snackbar notification.
+  /// Displays a notification.
   void showMessage(String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// Opens a form to add or update an airplane.
-  Future<void> showAirplaneForm({Airplane? existing}) async {
-    final formKey = GlobalKey<FormState>();
-    final isEditing = existing != null;
-
-    String type = existing?.type ?? '';
-    int passengers = existing?.passengerCapacity ?? 0;
-    double speed = existing?.maxSpeed ?? 0;
-    double range = existing?.range ?? 0;
-
-    final airplane = await showDialog<Airplane>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text(isEditing ? 'Update Airplane' : 'Add Airplane'),
-          content: SingleChildScrollView(
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextFormField(
-                    initialValue: existing?.type ?? '',
-                    decoration: const InputDecoration(
-                      labelText: 'Airplane Type',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Enter airplane type';
-                      }
-                      return null;
-                    },
-                    onSaved: (value) => type = value!.trim(),
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    initialValue: existing?.passengerCapacity.toString() ?? '',
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Number of Passengers',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (value) {
-                      final number = int.tryParse(value ?? '');
-                      if (number == null || number <= 0) {
-                        return 'Enter a positive whole number';
-                      }
-                      return null;
-                    },
-                    onSaved: (value) => passengers = int.parse(value!),
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    initialValue: existing?.maxSpeed.toString() ?? '',
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Maximum Speed (km/h)',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: validatePositiveNumber,
-                    onSaved: (value) => speed = double.parse(value!),
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    initialValue: existing?.range.toString() ?? '',
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Range (km)',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: validatePositiveNumber,
-                    onSaved: (value) => range = double.parse(value!),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (!formKey.currentState!.validate()) return;
-
-                formKey.currentState!.save();
-
-                Navigator.of(dialogContext).pop(
-                  Airplane(
-                    id: existing?.id,
-                    type: type,
-                    passengerCapacity: passengers,
-                    maxSpeed: speed,
-                    range: range,
-                  ),
-                );
-              },
-              child: Text(isEditing ? 'Update' : 'Save'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (airplane == null || !mounted) return;
-
+  /// Saves a new or existing airplane.
+  Future<bool> saveAirplane(Airplane airplane) async {
     try {
-      if (existing != null) {
-        final id = existing.id;
+      final id = airplane.id;
 
-        if (id == null) {
-          showMessage('Invalid airplane ID.');
-          return;
-        }
-
-        final updated = await database.updateAirplane(id, airplane);
-
-        if (!mounted) return;
-
-        showMessage(
-          updated > 0
-              ? 'Airplane updated successfully.'
-              : 'Airplane not found.',
-        );
-      } else {
+      if (id == null) {
         await database.addAirplane(airplane);
+      } else {
+        final count = await database.updateAirplane(id, airplane);
 
-        if (!mounted) return;
-
-        showMessage('Airplane added successfully.');
+        if (count == 0) {
+          if (mounted) {
+            showMessage('Airplane not found.');
+          }
+          return false;
+        }
       }
 
-      await loadAirplanes();
-    } catch (error) {
-      if (!mounted) return;
+      if (!mounted) return false;
 
-      showMessage('Unable to save airplane.');
+      setState(() {
+        selectedAirplane = null;
+        adding = false;
+      });
+
+      await loadAirplanes();
+
+      if (!mounted) return false;
+
+      showMessage(
+        id == null
+            ? 'Airplane added successfully.'
+            : 'Airplane updated successfully.',
+      );
+
+      return true;
+    } catch (error) {
+      if (mounted) {
+        showMessage('Unable to save airplane.');
+      }
+      return false;
     }
   }
 
-  /// Confirms and deletes the selected airplane.
-  Future<void> deleteAirplane(Airplane airplane) async {
+  /// Confirms and deletes an airplane.
+  Future<bool> deleteAirplane(
+    Airplane airplane,
+    BuildContext dialogContext,
+  ) async {
     final id = airplane.id;
 
-    if (id == null) {
-      showMessage('Invalid airplane ID.');
-      return;
-    }
+    if (id == null) return false;
 
     final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Delete Airplane'),
-          content: Text('Are you sure you want to delete ${airplane.type}?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
+      context: dialogContext,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Airplane'),
+        content: Text('Are you sure you want to delete ${airplane.type}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
             ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.red,
-                foregroundColor: Colors.white,
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return false;
+
+    try {
+      final count = await database.deleteAirplane(id);
+
+      if (!mounted) return false;
+
+      if (count == 0) {
+        showMessage('Airplane not found.');
+        return false;
+      }
+
+      setState(() {
+        selectedAirplane = null;
+        adding = false;
+      });
+
+      await loadAirplanes();
+
+      if (!mounted) return false;
+
+      showMessage('Airplane deleted successfully.');
+      return true;
+    } catch (error) {
+      if (mounted) {
+        showMessage('Unable to delete airplane.');
+      }
+      return false;
+    }
+  }
+
+  /// Opens the editor beside the list or on a separate page.
+  void openEditor(Airplane? airplane, bool wide) {
+    if (wide) {
+      setState(() {
+        selectedAirplane = airplane;
+        adding = airplane == null;
+        editorVersion++;
+      });
+    } else {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (pageContext) => Scaffold(
+            appBar: AppBar(
+              title: Text(
+                airplane == null ? 'Add Airplane' : 'Airplane Details',
               ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Delete'),
             ),
-          ],
+            body: AirplaneEditor(
+              airplane: airplane,
+              onSave: (record) async {
+                final success = await saveAirplane(record);
+
+                if (success && pageContext.mounted) {
+                  Navigator.pop(pageContext);
+                }
+              },
+              onDelete: airplane == null
+                  ? null
+                  : () async {
+                      final success = await deleteAirplane(
+                        airplane,
+                        pageContext,
+                      );
+
+                      if (success && pageContext.mounted) {
+                        Navigator.pop(pageContext);
+                      }
+                    },
+              onCancel: () => Navigator.pop(pageContext),
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Builds the airplane list.
+  Widget buildAirplaneList(bool wide) {
+    if (loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (airplanes.isEmpty) {
+      return const Center(child: Text('No airplanes added yet.'));
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 90),
+      itemCount: airplanes.length,
+      itemBuilder: (context, index) {
+        final airplane = airplanes[index];
+
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: ListTile(
+            selected: selectedAirplane?.id == airplane.id,
+            leading: const Icon(Icons.airplanemode_active),
+            title: Text(airplane.type),
+            subtitle: Text(
+              'Passengers: ${airplane.passengerCapacity}\n'
+              'Speed: ${airplane.maxSpeed} km/h\n'
+              'Range: ${airplane.range} km',
+            ),
+            isThreeLine: true,
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => openEditor(airplane, wide),
+          ),
         );
       },
     );
-
-    if (confirmed != true || !mounted) return;
-
-    try {
-      final deleted = await database.deleteAirplane(id);
-
-      if (!mounted) return;
-
-      showMessage(
-        deleted > 0 ? 'Airplane deleted successfully.' : 'Airplane not found.',
-      );
-
-      await loadAirplanes();
-    } catch (error) {
-      if (!mounted) return;
-
-      showMessage('Unable to delete airplane.');
-    }
   }
 
-  /// Validates positive numeric values.
-  String? validatePositiveNumber(String? value) {
-    final number = double.tryParse(value ?? '');
-
-    if (number == null || !number.isFinite || number <= 0) {
-      return 'Enter a positive number';
+  /// Builds the details panel for larger screens.
+  Widget buildDetailsPanel() {
+    if (selectedAirplane == null && !adding) {
+      return const Center(
+        child: Text(
+          'Select an airplane or add a new one.',
+          textAlign: TextAlign.center,
+        ),
+      );
     }
 
-    return null;
+    final airplane = selectedAirplane;
+
+    return AirplaneEditor(
+      key: ValueKey(editorVersion),
+      airplane: airplane,
+      onSave: (record) async {
+        await saveAirplane(record);
+      },
+      onDelete: airplane == null
+          ? null
+          : () async {
+              await deleteAirplane(airplane, context);
+            },
+      onCancel: () {
+        setState(() {
+          selectedAirplane = null;
+          adding = false;
+        });
+      },
+    );
   }
 
   @override
@@ -267,57 +281,244 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Airplanes')),
-      body: loading
-          ? const Center(child: CircularProgressIndicator())
-          : airplanes.isEmpty
-          ? const Center(child: Text('No airplanes added yet.'))
-          : ListView.builder(
-              padding: const EdgeInsets.only(bottom: 90),
-              itemCount: airplanes.length,
-              itemBuilder: (context, index) {
-                final airplane = airplanes[index];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 700;
 
-                return Card(
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  child: ListTile(
-                    leading: const Icon(Icons.airplanemode_active),
-                    title: Text(airplane.type),
-                    subtitle: Text(
-                      'Passengers: '
-                      '${airplane.passengerCapacity}\n'
-                      'Speed: ${airplane.maxSpeed} km/h\n'
-                      'Range: ${airplane.range} km',
-                    ),
-                    isThreeLine: true,
-                    onTap: () => showAirplaneForm(existing: airplane),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: 'Edit airplane',
-                          icon: const Icon(Icons.edit, color: Colors.blue),
-                          onPressed: () => showAirplaneForm(existing: airplane),
-                        ),
-                        IconButton(
-                          tooltip: 'Delete airplane',
-                          icon: const Icon(Icons.delete, color: Colors.red),
-                          onPressed: () => deleteAirplane(airplane),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
+        return Scaffold(
+          appBar: AppBar(title: const Text('Airplanes')),
+          body: wide
+              ? Row(
+                  children: [
+                    Expanded(flex: 2, child: buildAirplaneList(true)),
+                    const VerticalDivider(width: 1),
+                    Expanded(flex: 3, child: buildDetailsPanel()),
+                  ],
+                )
+              : buildAirplaneList(false),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => openEditor(null, wide),
+            icon: const Icon(Icons.add),
+            label: const Text('Add Airplane'),
+          ),
+          floatingActionButtonLocation: wide
+              ? FloatingActionButtonLocation.startFloat
+              : FloatingActionButtonLocation.endFloat,
+        );
+      },
+    );
+  }
+}
+
+/// Reusable form for creating and editing airplanes.
+class AirplaneEditor extends StatefulWidget {
+  final Airplane? airplane;
+  final Future<void> Function(Airplane) onSave;
+  final Future<void> Function()? onDelete;
+  final VoidCallback onCancel;
+
+  const AirplaneEditor({
+    super.key,
+    this.airplane,
+    required this.onSave,
+    this.onDelete,
+    required this.onCancel,
+  });
+
+  @override
+  State<AirplaneEditor> createState() => _AirplaneEditorState();
+}
+
+class _AirplaneEditorState extends State<AirplaneEditor> {
+  final formKey = GlobalKey<FormState>();
+
+  late final TextEditingController typeController;
+  late final TextEditingController passengersController;
+  late final TextEditingController speedController;
+  late final TextEditingController rangeController;
+
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final airplane = widget.airplane;
+
+    typeController = TextEditingController(text: airplane?.type ?? '');
+
+    passengersController = TextEditingController(
+      text: airplane?.passengerCapacity.toString() ?? '',
+    );
+
+    speedController = TextEditingController(
+      text: airplane?.maxSpeed.toString() ?? '',
+    );
+
+    rangeController = TextEditingController(
+      text: airplane?.range.toString() ?? '',
+    );
+  }
+
+  /// Validates a positive decimal number.
+  String? validatePositiveNumber(String? value) {
+    final number = double.tryParse(value ?? '');
+
+    if (number == null || !number.isFinite || number <= 0) {
+      return 'Enter a positive number';
+    }
+
+    return null;
+  }
+
+  /// Validates and submits the form.
+  Future<void> save() async {
+    if (busy || !formKey.currentState!.validate()) return;
+
+    setState(() => busy = true);
+
+    try {
+      await widget.onSave(
+        Airplane(
+          id: widget.airplane?.id,
+          type: typeController.text.trim(),
+          passengerCapacity: int.parse(passengersController.text),
+          maxSpeed: double.parse(speedController.text),
+          range: double.parse(rangeController.text),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+      }
+    }
+  }
+
+  /// Requests deletion of the current airplane.
+  Future<void> remove() async {
+    if (busy || widget.onDelete == null) return;
+
+    setState(() => busy = true);
+
+    try {
+      await widget.onDelete!();
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    typeController.dispose();
+    passengersController.dispose();
+    speedController.dispose();
+    rangeController.dispose();
+
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.airplane != null;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Form(
+        key: formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              editing ? 'Airplane Details' : 'Add Airplane',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 24),
+            TextFormField(
+              controller: typeController,
+              decoration: const InputDecoration(
+                labelText: 'Airplane Type',
+                border: OutlineInputBorder(),
+              ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Enter airplane type';
+                }
+                return null;
               },
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showAirplaneForm(),
-        icon: const Icon(Icons.add),
-        label: const Text('Add Airplane'),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: passengersController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Number of Passengers',
+                border: OutlineInputBorder(),
+              ),
+              validator: (value) {
+                final number = int.tryParse(value ?? '');
+
+                if (number == null || number <= 0) {
+                  return 'Enter a positive whole number';
+                }
+
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: speedController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Maximum Speed (km/h)',
+                border: OutlineInputBorder(),
+              ),
+              validator: validatePositiveNumber,
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: rangeController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Range (km)',
+                border: OutlineInputBorder(),
+              ),
+              validator: validatePositiveNumber,
+            ),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              onPressed: busy ? null : save,
+              icon: const Icon(Icons.save),
+              label: Text(editing ? 'Update' : 'Save'),
+            ),
+            if (editing) ...[
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.red,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: busy ? null : remove,
+                icon: const Icon(Icons.delete),
+                label: const Text('Delete'),
+              ),
+            ],
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: busy ? null : widget.onCancel,
+              child: const Text('Cancel'),
+            ),
+            if (busy) ...[
+              const SizedBox(height: 16),
+              const Center(child: CircularProgressIndicator()),
+            ],
+          ],
+        ),
       ),
     );
   }
