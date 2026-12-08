@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_easy_translate/flutter_easy_translate.dart';
 
 import 'airplane.dart';
 import 'airplane_database.dart';
@@ -44,7 +45,7 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
       if (!mounted) return;
 
       setState(() => loading = false);
-      showMessage('Unable to load airplanes.');
+      showMessage(translate('airplanes.load_failed'));
     }
   }
 
@@ -72,7 +73,7 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
 
         if (count == 0) {
           if (mounted) {
-            showMessage('Airplane not found.');
+            showMessage(translate('airplanes.not_found'));
           }
 
           return false;
@@ -92,14 +93,14 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
 
       showMessage(
         id == null
-            ? 'Airplane added successfully.'
-            : 'Airplane updated successfully.',
+            ? translate('airplanes.added')
+            : translate('airplanes.updated'),
       );
 
       return true;
     } catch (error) {
       if (mounted) {
-        showMessage('Unable to save airplane.');
+        showMessage(translate('airplanes.save_failed'));
       }
 
       return false;
@@ -118,12 +119,14 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
     final confirmed = await showDialog<bool>(
       context: dialogContext,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Airplane'),
-        content: Text('Are you sure you want to delete ${airplane.type}?'),
+        title: Text(translate('airplanes.delete_title')),
+        content: Text(
+          translate('airplanes.delete_prompt', args: {'name': airplane.type}),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(translate('common.cancel')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -131,7 +134,7 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: Text(translate('common.delete')),
           ),
         ],
       ),
@@ -145,7 +148,7 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
       if (!mounted) return false;
 
       if (count == 0) {
-        showMessage('Airplane not found.');
+        showMessage(translate('airplanes.not_found'));
         return false;
       }
 
@@ -158,12 +161,12 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
 
       if (!mounted) return false;
 
-      showMessage('Airplane deleted successfully.');
+      showMessage(translate('airplanes.deleted'));
 
       return true;
     } catch (error) {
       if (mounted) {
-        showMessage('Unable to delete airplane.');
+        showMessage(translate('airplanes.delete_failed'));
       }
 
       return false;
@@ -184,22 +187,22 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
     final copyPrevious = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Copy previous airplane?'),
+        title: Text(translate('airplanes.copy_title')),
         content: Text(
-          'Would you like to reuse the last airplane details?\n\n'
-          'Type: ${previous.type}\n'
-          'Passengers: ${previous.passengerCapacity}\n'
-          'Speed: ${previous.maxSpeed} km/h\n'
-          'Range: ${previous.range} km',
+          '${translate('airplanes.copy_prompt')}\n\n'
+          '${translate('airplanes.type_short')}: ${previous.type}\n'
+          '${translate('airplanes.passengers')}: ${previous.passengerCapacity}\n'
+          '${translate('airplanes.speed')}: ${previous.maxSpeed} km/h\n'
+          '${translate('airplanes.range_short')}: ${previous.range} km',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Start blank'),
+            child: Text(translate('airplanes.start_blank')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Copy previous details'),
+            child: Text(translate('airplanes.copy_previous')),
           ),
         ],
       ),
@@ -215,21 +218,14 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
     showDialog<void>(
       context: helpContext,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Airplanes Help'),
-        content: const SingleChildScrollView(
-          child: Text(
-            'Add: Tap Add Airplane, enter all four fields and tap Save.\n\n'
-            'Update: Select an airplane, edit its details and tap Update.\n\n'
-            'Delete: Select an airplane, tap Delete and confirm.\n\n'
-            'Copy: When adding an airplane, choose Copy previous details '
-            'to reuse the last saved entry, or Start blank.\n\n'
-            'On wider screens, the list and details appear side by side.',
-          ),
+        title: Text(translate('airplanes.help_title')),
+        content: SingleChildScrollView(
+          child: Text(translate('airplanes.help_body')),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
+            child: Text(translate('common.close')),
           ),
         ],
       ),
@@ -253,12 +249,16 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
             appBar: AppBar(
               actions: [
                 IconButton(
-                  tooltip: 'Help',
+                  tooltip: translate('common.help'),
                   icon: const Icon(Icons.help_outline),
                   onPressed: () => showHelp(pageContext),
                 ),
               ],
-              title: Text(isEditing ? 'Airplane Details' : 'Add Airplane'),
+              title: Text(
+                isEditing
+                    ? translate('airplanes.details')
+                    : translate('airplanes.add'),
+              ),
             ),
             body: AirplaneEditor(
               airplane: airplane,
@@ -296,7 +296,7 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
     }
 
     if (airplanes.isEmpty) {
-      return const Center(child: Text('No airplanes added yet.'));
+      return Center(child: Text(translate('airplanes.empty')));
     }
 
     return ListView.builder(
@@ -312,9 +312,9 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
             leading: const Icon(Icons.airplanemode_active),
             title: Text(airplane.type),
             subtitle: Text(
-              'Passengers: ${airplane.passengerCapacity}\n'
-              'Speed: ${airplane.maxSpeed} km/h\n'
-              'Range: ${airplane.range} km',
+              '${translate('airplanes.passengers')}: ${airplane.passengerCapacity}\n'
+              '${translate('airplanes.speed')}: ${airplane.maxSpeed} km/h\n'
+              '${translate('airplanes.range_short')}: ${airplane.range} km',
             ),
             isThreeLine: true,
             trailing: const Icon(Icons.chevron_right),
@@ -328,11 +328,8 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
   /// Builds the details panel for larger screens.
   Widget buildDetailsPanel() {
     if (selectedAirplane == null && !adding) {
-      return const Center(
-        child: Text(
-          'Select an airplane or add a new one.',
-          textAlign: TextAlign.center,
-        ),
+      return Center(
+        child: Text(translate('airplanes.select'), textAlign: TextAlign.center),
       );
     }
 
@@ -374,12 +371,12 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
           appBar: AppBar(
             actions: [
               IconButton(
-                tooltip: 'Help',
+                tooltip: translate('common.help'),
                 icon: const Icon(Icons.help_outline),
                 onPressed: () => showHelp(context),
               ),
             ],
-            title: const Text('Airplanes'),
+            title: Text(translate('home.airplanes')),
           ),
           body: wide
               ? Row(
@@ -393,7 +390,7 @@ class _AirplaneListPageState extends State<AirplaneListPage> {
           floatingActionButton: FloatingActionButton.extended(
             onPressed: () => addNewAirplane(wide),
             icon: const Icon(Icons.add),
-            label: const Text('Add Airplane'),
+            label: Text(translate('airplanes.add')),
           ),
           floatingActionButtonLocation: wide
               ? FloatingActionButtonLocation.startFloat
@@ -459,7 +456,7 @@ class _AirplaneEditorState extends State<AirplaneEditor> {
     final number = double.tryParse(value ?? '');
 
     if (number == null || !number.isFinite || number <= 0) {
-      return 'Enter a positive number';
+      return translate('airplanes.positive');
     }
 
     return null;
@@ -525,7 +522,9 @@ class _AirplaneEditorState extends State<AirplaneEditor> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              editing ? 'Airplane Details' : 'Add Airplane',
+              editing
+                  ? translate('airplanes.details')
+                  : translate('airplanes.add'),
               style: Theme.of(context).textTheme.headlineSmall,
             ),
 
@@ -533,13 +532,13 @@ class _AirplaneEditorState extends State<AirplaneEditor> {
 
             TextFormField(
               controller: typeController,
-              decoration: const InputDecoration(
-                labelText: 'Airplane Type',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: translate('airplanes.type'),
+                border: const OutlineInputBorder(),
               ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
-                  return 'Enter airplane type';
+                  return translate('airplanes.required');
                 }
 
                 return null;
@@ -551,15 +550,15 @@ class _AirplaneEditorState extends State<AirplaneEditor> {
             TextFormField(
               controller: passengersController,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Number of Passengers',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: translate('airplanes.capacity'),
+                border: const OutlineInputBorder(),
               ),
               validator: (value) {
                 final number = int.tryParse(value ?? '');
 
                 if (number == null || number <= 0) {
-                  return 'Enter a positive whole number';
+                  return translate('airplanes.whole');
                 }
 
                 return null;
@@ -573,9 +572,9 @@ class _AirplaneEditorState extends State<AirplaneEditor> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Maximum Speed (km/h)',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: translate('airplanes.max_speed'),
+                border: const OutlineInputBorder(),
               ),
               validator: validatePositiveNumber,
             ),
@@ -587,9 +586,9 @@ class _AirplaneEditorState extends State<AirplaneEditor> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Range (km)',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: translate('airplanes.range'),
+                border: const OutlineInputBorder(),
               ),
               validator: validatePositiveNumber,
             ),
@@ -599,7 +598,9 @@ class _AirplaneEditorState extends State<AirplaneEditor> {
             FilledButton.icon(
               onPressed: busy ? null : save,
               icon: const Icon(Icons.save),
-              label: Text(editing ? 'Update' : 'Save'),
+              label: Text(
+                editing ? translate('common.update') : translate('common.save'),
+              ),
             ),
 
             if (editing) ...[
@@ -612,7 +613,7 @@ class _AirplaneEditorState extends State<AirplaneEditor> {
                 ),
                 onPressed: busy ? null : remove,
                 icon: const Icon(Icons.delete),
-                label: const Text('Delete'),
+                label: Text(translate('common.delete')),
               ),
             ],
 
@@ -620,7 +621,7 @@ class _AirplaneEditorState extends State<AirplaneEditor> {
 
             OutlinedButton(
               onPressed: busy ? null : widget.onCancel,
-              child: const Text('Cancel'),
+              child: Text(translate('common.cancel')),
             ),
 
             if (busy) ...[
