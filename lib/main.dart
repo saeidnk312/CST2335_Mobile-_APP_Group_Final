@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_easy_translate/flutter_easy_translate.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'flight_list_page.dart';
+
+import 'airplane_list_page.dart';
 import 'customer_list_page.dart';
-import 'reservation_list_page.dart';
 import 'flight_database.dart';
+import 'flight_list_page.dart';
 import 'reservation_flight_option.dart';
+import 'reservation_list_page.dart';
 
 /// Loads the translations and starts the airline application.
 Future<void> main() async {
@@ -22,6 +24,7 @@ Future<LocalizationDelegate> createAppLocalization() {
     basePath: 'assets/i18n/',
   );
 }
+
 /// Loads saved flights and converts them for the reservation screens.
 ///
 /// Opens the flight database only long enough to read the flights.
@@ -43,6 +46,7 @@ Future<List<ReservationFlightOption>> loadFlightOptions() async {
     await database.close();
   }
 }
+
 /// Configures the application's languages, theme, and home page.
 class MyApp extends StatelessWidget {
   /// Creates the airline application.
@@ -130,7 +134,13 @@ class HomePage extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: null,
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (context) => const AirplaneListPage(),
+                      ),
+                    );
+                  },
                   icon: const Icon(Icons.airplanemode_active),
                   label: Text(translate('home.airplanes')),
                 ),
@@ -138,7 +148,9 @@ class HomePage extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: () {
                     Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (context) => const FlightListPage()),
+                      MaterialPageRoute<void>(
+                        builder: (context) => const FlightListPage(),
+                      ),
                     );
                   },
                   icon: const Icon(Icons.flight_takeoff),
@@ -151,7 +163,8 @@ class HomePage extends StatelessWidget {
                     if (!context.mounted) return;
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (context) => ReservationListPage(flights: flights),
+                        builder: (context) =>
+                            ReservationListPage(flights: flights),
                       ),
                     );
                   },
